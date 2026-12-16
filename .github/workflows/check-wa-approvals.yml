@@ -1,9 +1,10 @@
 name: Check WA Template Approvals
 
 on:
-  schedule:
-    - cron: "0 */4 * * *" # every 4 hours
-  workflow_dispatch: # allow manual trigger
+  # schedule disabled to reduce costs — re-enable when new templates are submitted
+  # schedule:
+  #   - cron: "0 */4 * * *" # every 4 hours
+  workflow_dispatch: # manual trigger only
 
 jobs:
   check:
