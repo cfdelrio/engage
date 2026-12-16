@@ -157,7 +157,7 @@ const WA_TEMPLATES = [
   {
     name: "wa_payment_pending",
     subject: "",
-    body: "💳 {{user.nombre}}, tu pago está pendiente. Para seguir jugando en {{user.planilla_nombre}} necesitás regularizar tu situación.",
+    body: "💳 {{user.nombre}}, tu pago está pendiente. Para seguir jugando en {{business_context.planilla_nombre}} necesitás regularizar tu situación.",
     aiInstructions: null,
   },
   {
@@ -175,7 +175,7 @@ const WA_TEMPLATES = [
   {
     name: "wa_match_rescheduled",
     subject: "",
-    body: "📅 El partido {{business_context.match.local}} vs {{business_context.match.away}} fue reprogramado para el {{business_context.nueva_fecha}}. Revisá tus pronósticos.",
+    body: "📅 El partido {{business_context.match.local}} vs {{business_context.match.away}} fue reprogramado para el {{business_context.match.new_datetime}}. Revisá tus pronósticos.",
     aiInstructions: null,
   },
   {
@@ -325,7 +325,7 @@ const EMAIL_TEMPLATES = [
       "📅 Cambio de fecha: {{business_context.match.local}} vs {{business_context.match.away}}",
     body:
       H +
-      '<tr><td style="padding:28px 32px 8px;"><p style="margin:0;font-size:15px;color:#1E293B;">Hola <strong>{{user.nombre}}</strong>, el partido <strong>{{business_context.match.local}} vs {{business_context.match.away}}</strong> fue reprogramado para el <strong>{{business_context.nueva_fecha}}</strong>.</p><p style="margin:12px 0 0;font-size:15px;color:#475569;">Revisá tus pronósticos si es necesario.</p></td></tr>' +
+      '<tr><td style="padding:28px 32px 8px;"><p style="margin:0;font-size:15px;color:#1E293B;">Hola <strong>{{user.nombre}}</strong>, el partido <strong>{{business_context.match.local}} vs {{business_context.match.away}}</strong> fue reprogramado para el <strong>{{business_context.match.new_datetime}}</strong>.</p><p style="margin:12px 0 0;font-size:15px;color:#475569;">Revisá tus pronósticos si es necesario.</p></td></tr>' +
       CTA("https://prodecaballito.com/apuestas", "Ver mis pronósticos →") +
       F,
   },
@@ -385,7 +385,7 @@ const SMS_TEMPLATES = [
   },
   {
     name: "sms_second_half",
-    body: "⚽ Segundo tiempo: {{business_context.match.local}} {{business_context.match.goles_local}}-{{business_context.match.goles_visitante}} {{business_context.match.away}}",
+    body: "⚽ ¡Segundo tiempo! {{business_context.match.local}} vs {{business_context.match.away}}. Tu apuesta: {{business_context.bet.goles_local}}-{{business_context.bet.goles_visitante}} 🤞",
   },
   {
     name: "sms_ranking_entered",
@@ -397,7 +397,7 @@ const SMS_TEMPLATES = [
   },
   {
     name: "sms_ranking_passed",
-    body: "😤 {{user.nombre}}, te superaron en {{user.planilla_nombre}}. Ahora estás #{{business_context.ranking_after.position}}. ¡A reaccionar!",
+    body: "😤 {{user.nombre}}, te superaron en {{business_context.planilla_nombre}}. Ahora estás #{{business_context.new_rank}}. ¡A reaccionar!",
   },
   {
     name: "sms_personal_record",
@@ -412,16 +412,24 @@ const SMS_TEMPLATES = [
     body: "💳 {{user.nombre}}: tenés un pago pendiente en ProdeCaballito. Regularizá para seguir jugando.",
   },
   {
+    name: "sms_broadcast_manual",
+    body: "📢 {{business_context.message}}",
+  },
+  {
+    name: "wa_broadcast_manual",
+    body: "📢 {{business_context.message}}",
+  },
+  {
     name: "sms_near_podio",
     body: "🏅 {{user.nombre}}, ¡estás a {{business_context.gap}} puntos del podio en {{business_context.planilla_nombre}}! Dale.",
   },
   {
     name: "sms_tournament_tomorrow",
-    body: "🏟️ ¡Mañana arranca {{user.tournament_name}}! ¿Ya tenés tus pronósticos, {{user.nombre}}?",
+    body: "🏟️ ¡Mañana arranca {{business_context.tournament_name}}! ¿Ya tenés tus pronósticos, {{user.nombre}}?",
   },
   {
     name: "sms_match_rescheduled",
-    body: "📅 {{business_context.match.local}} vs {{business_context.match.away}} se reprogramó al {{business_context.nueva_fecha}}. ProdeCaballito.",
+    body: "📅 {{business_context.match.local}} vs {{business_context.match.away}} se reprogramó al {{business_context.match.new_datetime}}. ProdeCaballito.",
   },
   {
     name: "sms_planilla_cierre",
@@ -1004,8 +1012,20 @@ async function main() {
       cooldownSeconds: 0,
       actions: [
         { type: "SEND_NOTIFICATION", params: { channel: "email" } },
-        { type: "SEND_NOTIFICATION", params: { channel: "sms" } },
-        { type: "SEND_NOTIFICATION", params: { channel: "whatsapp" } },
+        {
+          type: "SEND_NOTIFICATION",
+          params: {
+            channel: "sms",
+            templateId: tplMap["sms_broadcast_manual"],
+          },
+        },
+        {
+          type: "SEND_NOTIFICATION",
+          params: {
+            channel: "whatsapp",
+            templateId: tplMap["wa_broadcast_manual"],
+          },
+        },
       ],
     },
     {
@@ -1183,6 +1203,7 @@ async function main() {
         eventType: "prode.voice_survey",
         flowSteps: voiceSurveyFlowSteps,
         ttsProvider: "elevenlabs",
+        elevenLabsVoiceId: "sOwJCppWuH3vZrwPgwJQ",
         aiInstructions:
           "Hablá con entusiasmo futbolero argentino, amigable y cercano. Sé breve y claro.",
         script: "",
@@ -1220,7 +1241,74 @@ async function main() {
     },
   });
 
-  console.log(`Voice campaigns: 1 created/verified`);
+  // Wire voice_match_reminder rule
+  const voiceMatchReminderFlowSteps = [
+    {
+      id: "s1",
+      type: "say",
+      text: "¡Hola! Te llama ProdeCaballito. Tenés un partido que empieza pronto y el cierre de pronósticos está por terminar. ¡Entrá ya a ProdeCaballito y cargá tu apuesta antes de que sea tarde!",
+    },
+    {
+      id: "s2",
+      type: "say",
+      text: "¡Buena suerte y que empiece el partido!",
+    },
+  ];
+
+  const existingMatchReminder = await prisma.voiceCampaign.findFirst({
+    where: { tenantId: tenant.id, name: "Recordatorio de partido próximo" },
+  });
+
+  let voiceMatchReminderCampaignId: string;
+  if (!existingMatchReminder) {
+    const vc = await prisma.voiceCampaign.create({
+      data: {
+        tenantId: tenant.id,
+        name: "Recordatorio de partido próximo",
+        description: "Llamada cuando un partido empieza en menos de 35 minutos",
+        status: "active",
+        triggerType: "event-based",
+        eventType: "prode.voice_match_reminder",
+        flowSteps: voiceMatchReminderFlowSteps,
+        ttsProvider: "elevenlabs",
+        elevenLabsVoiceId: "sOwJCppWuH3vZrwPgwJQ",
+        aiInstructions:
+          "Hablá con urgencia amigable y entusiasmo futbolero. Sé breve y claro.",
+        script: "",
+        voiceConfig: {},
+        audienceFilter: {},
+        audienceSize: 0,
+        stats: {
+          sent: 0,
+          answered: 0,
+          completed: 0,
+          failed: 0,
+          avgDuration: 0,
+        },
+      },
+    });
+    voiceMatchReminderCampaignId = vc.id;
+  } else {
+    voiceMatchReminderCampaignId = existingMatchReminder.id;
+  }
+
+  await prisma.rule.updateMany({
+    where: {
+      tenantId: tenant.id,
+      name: "PC: voice_match_reminder → Voice",
+    },
+    data: {
+      enabled: true,
+      actions: [
+        {
+          type: "START_VOICE_CAMPAIGN",
+          params: { campaignId: voiceMatchReminderCampaignId },
+        },
+      ],
+    },
+  });
+
+  console.log(`Voice campaigns: 2 created/verified`);
 
   // ─── Email Campaigns ──────────────────────────────────────────────────────
   for (const [name, data] of [
